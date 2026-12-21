@@ -1,4 +1,5 @@
 """Private Telegram probability lab. Standard library only."""
+from game_api import test_connection
 import argparse
 import collections
 import hmac
@@ -177,5 +178,7 @@ if __name__=="__main__":
             updates=api("getUpdates",{"timeout":10,"allowed_updates":["message"]})
             ids=sorted({u["message"]["from"]["id"] for u in updates if u.get("message",{}).get("chat",{}).get("type")=="private"})
             print("Private Telegram IDs:",", ".join(map(str,ids)) or "None; send /start and retry.")
-        except RuntimeError: raise SystemExit("Telegram API error. Check the new bot token.")
-    else: serve()
+        except RuntimeError: raise SystemExit("Telegram API error. Check the new bot token."
+    else:
+        test_connection()
+        serve()

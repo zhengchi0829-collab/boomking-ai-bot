@@ -27,7 +27,7 @@ MENU = {"keyboard": [[{"text": "🎮 樣本資料庫"}, {"text": "📊 RTP 解�
                      [{"text": "🗑 清除紀錄"}, {"text": "ℹ️ 使用說明"}]],
         "resize_keyboard": True, "is_persistent": True}
 
-MENU["keyboard"].append(["📷 截圖分析","📚 辨識紀錄"])
+MENU["keyboard"].insert(0, [{"text":"📷 截圖分析"}, {"text":"📚 辨識紀錄"}])
 
 def theory(name):
     outcomes, weights = PROFILES[name]
@@ -78,7 +78,7 @@ class Lab:
             return scan.history(self.db,uid,text.partition(' ')[2].strip()),MENU
         command=text.split("@",1)[0] if text.startswith("/") else text
         if command in ("/start","/help","ℹ️ 使用說明"):
-            return f"{TITLE}\n━━━━━━━━━━━━\n目前樣本：{self.profile(uid)}\n請使用下方選單。\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
+            return f"{TITLE}\n━━━━━━━━━━━━\nV2.1｜直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
         if command in ("🎮 樣本資料庫","⚙️ 選擇波動樣本","/games"):
             rows=[[{"text":f"{name}｜理論 {theory(name)[0]:.0%}","callback_data":f"profile:{i}"}] for i,name in enumerate(PROFILES)]
             return "🎮 教學樣本資料庫\n三種虛構模型，非市售遊戲。\n選擇模型以比較波動程度。", {"inline_keyboard":rows}

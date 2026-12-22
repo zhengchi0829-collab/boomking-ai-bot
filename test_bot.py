@@ -47,4 +47,26 @@ class Tests(unittest.TestCase):
         process(update,self.lab,{1},lambda m,p: sent.append(m))
         self.assertEqual(sent,["answerCallbackQuery","sendMessage"])
         self.assertEqual(self.lab.profile(1),"波動樣本")
+
+
+class ScanTests(unittest.TestCase):
+    def test_pair(self):
+        import os,scan
+        from unittest.mock import patch
+        with patch.dict(os.environ,TG_WEBHOOK_SECRET='mock'):
+            value='Bearer '+scan.key(123)
+            self.assertEqual(scan.allowed_user(value,{123}),123)
+            self.assertIsNone(scan.allowed_user(value,{124}))
+            self.assertIsNone(scan.allowed_user('wrong',{123}))
+    def test_scans(self):
+        import scan
+        lab=Lab()
+        d=dict(room='750',today='345.89%',month='96.06%',amount='54,704.00',total='43,603,091.20',turns=['12','58','82'],grid={'501':'75.04%'})
+        self.assertIn('+249.83',scan.report(lab.db,1,d,'A'))
+        self.assertFalse(scan.report(lab.db,1,d,'A',True))
+        self.assertNotIn('345.89',lab.dispatch(1,'/history 501')[0])
+        self.assertNotIn('345.89',lab.dispatch(2,'/history 750')[0])
+        self.assertIn('345.89',lab.dispatch(1,'/trend 750')[0])
+        lab.dispatch(1,'/forget')
+        self.assertIn('尚無',lab.dispatch(1,'/history')[0])
 if __name__=="__main__": unittest.main()

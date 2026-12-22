@@ -1,5 +1,5 @@
-"""Private Telegram probability lab. Standard library only."""
-from game_api import test_connection
+"""Private Telegram simulation and screenshot statistics."""
+import scan
 import argparse
 import collections
 import hmac
@@ -10,6 +10,7 @@ import random
 import re
 import sqlite3
 import urllib.request
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TITLE = "🎰 爆分王｜電子機率研究"
@@ -25,6 +26,8 @@ MENU = {"keyboard": [[{"text": "🎮 樣本資料庫"}, {"text": "📊 RTP 解�
                      [{"text": "📈 本次研究統計"}, {"text": "⚙️ 選擇波動樣本"}],
                      [{"text": "🗑 清除紀錄"}, {"text": "ℹ️ 使用說明"}]],
         "resize_keyboard": True, "is_persistent": True}
+
+MENU["keyboard"].append(["📷 截圖分析","📚 辨識紀錄"])
 
 def theory(name):
     outcomes, weights = PROFILES[name]
@@ -62,6 +65,17 @@ class Lab:
             f"{p}\n累計 {n:,} 局｜樣本 RTP {r/n:.2%}\n零返還 {z/n:.2%}" for p,n,r,z in rows) if rows else "尚無模擬紀錄。") + "\n\n" + NOTICE
     def dispatch(self,uid,text):
         text=text.strip()
+        if text in ('📷 截圖分析','/scan'):
+            return '直接傳完整橫向選房圖，圖片說明填遊戲名稱。電腦配對請傳 /pair。清除辨識紀錄請傳 /forget。',MENU
+        if text.startswith("/trend "): return scan.trend(self.db,uid,text[7:].strip()),MENU
+        if text=='/pair':
+            return scan.key(uid),MENU
+        if text=='/forget':
+            scan.table(self.db)
+            with self.db: self.db.execute('DELETE FROM scans WHERE uid=?',(uid,))
+            return '已清除你的辨識紀錄。',MENU
+        if text=='📚 辨識紀錄' or text.split()[:1]==['/history']:
+            return scan.history(self.db,uid,text.partition(' ')[2].strip()),MENU
         command=text.split("@",1)[0] if text.startswith("/") else text
         if command in ("/start","/help","ℹ️ 使用說明"):
             return f"{TITLE}\n━━━━━━━━━━━━\n目前樣本：{self.profile(uid)}\n請使用下方選單。\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
@@ -114,7 +128,10 @@ def process(update,lab,allowed,send=api,pending=None):
     if pending is None: pending={}
     # Reuse computed reply if Telegram transiently fails to deliver.
     if uid_update not in pending:
-        pending[uid_update]=lab.dispatch(uid,value)
+        if not cb and (msg.get('photo') or msg.get('document')):
+            pending[uid_update]=(scan.photo(msg,lab.db,uid,send),MENU)
+        else:
+            pending[uid_update]=lab.dispatch(uid,value)
     if isinstance(cb,dict):
         try: send("answerCallbackQuery",{"callback_query_id":cb["id"]})
         except RuntimeError: pass
@@ -142,6 +159,19 @@ def serve():
         def do_GET(self):
             self.reply(200,b"ok") if self.path=="/healthz" else self.reply(404,b"not found")
         def do_POST(self):
+            if self.path=="/capture":
+                uid=scan.allowed_user(self.headers.get("Authorization",""),allowed)
+                if not uid: return self.reply(403,b"pair")
+                try:
+                    n=int(self.headers.get("Content-Length","0"))
+                    if not 0<n<=3000000: return self.reply(413,b"size")
+                    game=urllib.parse.unquote(self.headers.get('X-Game',''))
+                    data=scan.parse(scan.Image.open(scan.io.BytesIO(self.rfile.read(n)),formats=['PNG','JPEG']))
+                    text=scan.report(lab.db,uid,data,game,True)
+                    if text: api("sendMessage",dict(chat_id=uid,text=text))
+                    return self.reply(200,b"sent" if text else b"same")
+                except RuntimeError: return self.reply(502,b"telegram")
+                except Exception: return self.reply(422,b"image")
             if self.path!="/telegram": return self.reply(404,b"not found")
             if not hmac.compare_digest(self.headers.get("X-Telegram-Bot-Api-Secret-Token",""),secret): return self.reply(403,b"forbidden")
             try:
@@ -180,5 +210,5 @@ if __name__=="__main__":
             print("Private Telegram IDs:",", ".join(map(str,ids)) or "None; send /start and retry.")
         except RuntimeError: raise SystemExit("Telegram API error. Check the new bot token.")
     else:
-        test_connection()
         serve()
+

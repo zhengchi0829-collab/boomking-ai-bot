@@ -126,9 +126,20 @@ class Lab:
             self.capital_pending.pop(uid,None)
             provider,name,symbols,lo,hi=GAME_DEMOS[i]
             rng=self.rng
-            spent=rng.randint(0,capital)
-            turns=rng.randint(10,100)
+            levels=(1,2,3,4,5,6,7,8,9,10,12,14,16,18,20,24,28,30,32,36,40,42,48,54,56,60,64,72,80,96,100)
+            # Synthetic retrospective accounting, independent of symbol outcomes.
+            remaining=capital
+            segments=[]
+            for _ in range(3):
+                if remaining<=0: break
+                rate=rng.choice([v for v in levels if v<=remaining])
+                count=rng.randint(1,min(20,remaining//rate))
+                segments.append((rate,count))
+                remaining-=rate*count
+            spent=capital-remaining
+            turns=sum(n for _,n in segments)
             average=spent/turns
+            segment_text="\n".join(f"第{k}段｜{rate} 點 × {count} 轉＝{rate*count:,} 點" for k,(rate,count) in enumerate(segments,1))
             report=(f"🎰 爆分王｜{name}\n"
                     f"🏛 {provider}・隨機模擬報告\n━━━━━━━━━━━━\n"
                     f"💰 初始虛擬本金：{capital:,} 點\n"
@@ -140,7 +151,9 @@ class Lab:
                     +"　".join(f"{SYMBOL_ICONS.get(z,'🔹')} {rng.randint(1,5)}{z}" for z in symbols)+"\n"
                     f"\n⚙️ 階梯式模擬設定\n━━━━━━━━━━━━\n"
                     f"💵 平均每轉模擬消耗：{average:,.2f} 點\n"
-                    "📶 階梯模式：虛擬情境展示\n🎯 符號條件：指定示意組合\n"
+                    "📶 隨機分段模擬紀錄（非操作順序）\n"
+                    f"{segment_text}\n"
+
                     f"🛑 消耗上限：{capital:,} 虛擬點數\n"
                     f"\n🎁 免遊情境：{rng.choice((100,200,500,1000)):,} 虛擬點數\n"
                     f"📉 隨機點數消耗：{spent:,} 點\n💳 模擬剩餘：{capital-spent:,} 點\n"
@@ -164,7 +177,7 @@ class Lab:
             return scan.history(self.db,uid,text.partition(' ')[2].strip()),MENU
         command=text.split("@",1)[0] if text.startswith("/") else text
         if command in ("/start","/help","ℹ️ 使用說明"):
-            return f"{TITLE}\n━━━━━━━━━━━━\nV3.3｜遊戲模擬 /demo\n直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
+            return f"{TITLE}\n━━━━━━━━━━━━\nV3.4｜遊戲模擬 /demo\n直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
         if command in ("🎮 樣本資料庫","⚙️ 選擇波動樣本","/games"):
             rows=[[{"text":f"{name}｜理論 {theory(name)[0]:.0%}","callback_data":f"profile:{i}"}] for i,name in enumerate(PROFILES)]
             return "🎮 教學樣本資料庫\n三種虛構模型，非市售遊戲。\n選擇模型以比較波動程度。", {"inline_keyboard":rows}

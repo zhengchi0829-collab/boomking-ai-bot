@@ -14,7 +14,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TITLE = "🎰 爆分王｜電子機率研究"
-NOTICE = "僅虛擬點數模擬，非真實遊戲資料、即時預測或下注建議。"
+NOTICE = "📌 虛擬點數模擬・非即時預測"
 # All profiles are synthetic teaching examples; identical expected return with different variance.
 PROFILES = {
     "平穩樣本": ((0, 1, 2), (20, 64, 16)),
@@ -41,9 +41,16 @@ GAME_DEMOS = [
 ]
 MENU["keyboard"].insert(0,[{"text":"🎰 遊戲模擬"},{"text":"📋 模擬歷史"}])
 
-def game_menu():
-    rows = [[{"text":name,"callback_data":f"demo:{i}"} for i,(p,name,*_) in enumerate(GAME_DEMOS) if p==provider] for provider in ("ATG","RSG")]
-    return "🎰 七款遊戲主題｜虛構模擬\n第一列 ATG｜第二列 RSG\n不連接真實機台，非下注建議。", {"inline_keyboard":rows}
+GAME_ICONS = ("⚔️","🏺","🐯","🏯","⚡","🌩️","🐎")
+SYMBOL_ICONS = dict(zip(("斧","盾","酒","金","虎","花","星","旗","劍","鼓","印","雷","雲","錘","戟","馬"),("🪓","🛡️","🍷","🪙","🐯","🌸","⭐","🚩","⚔️","🥁","🔶","⚡","☁️","🔨","🔱","🐎")))
+
+def game_menu(provider=None):
+    if provider is None:
+        return "🎰 爆分王｜遊戲模擬中心\n━━━━━━━━━━━━\n🏛 ATG 遊戲館｜4 款\n⚡ RSG 遊戲館｜3 款\n\n請選擇遊戲館", {"inline_keyboard":[[{"text":"🏛 ATG 電子","callback_data":"hall:ATG"},{"text":"⚡ RSG 電子","callback_data":"hall:RSG"}],[{"text":"📚 模擬紀錄","callback_data":"demo_history"}]]}
+    buttons=[{"text":GAME_ICONS[i]+" "+name,"callback_data":f"demo:{i}"} for i,(p,name,*_) in enumerate(GAME_DEMOS) if p==provider]
+    rows=[buttons[i:i+2] for i in range(0,len(buttons),2)]
+    rows.append([{"text":"↩️ 返回遊戲館","callback_data":"demo_menu"}])
+    return f"🎮 {provider}｜遊戲模擬\n━━━━━━━━━━━━\n選擇遊戲主題，生成隨機數據。", {"inline_keyboard":rows}
 
 def theory(name):
     outcomes, weights = PROFILES[name]
@@ -84,7 +91,8 @@ class Lab:
         text=text.strip()
         if text in ("🎰 遊戲模擬","/demo"):
             return game_menu()
-        if text in ("📋 模擬歷史","/demohistory"):
+        if text.startswith("hall:") and text[5:] in ("ATG","RSG"): return game_menu(text[5:])
+        if text in ("📋 模擬歷史","/demohistory","demo_history"):
             rows=self.db.execute("SELECT report FROM game_demos WHERE uid=? ORDER BY rowid DESC LIMIT 5",(uid,)).fetchall()
             return ("📋 最近五筆虛構模擬\n"+("\n\n".join(r[0] for r in rows) if rows else "尚無紀錄。")),MENU
         if text.startswith("demo:"):
@@ -93,18 +101,20 @@ class Lab:
             i=int(idx)
             provider,name,symbols,lo,hi=GAME_DEMOS[i]
             rng=self.rng
-            report=(f"🎰 {provider}｜{name}｜虛構模擬\n"
-                    f"虛構房號：DEMO-{rng.randint(1000,9999)}\n"
-                    f"模擬 RTP：{rng.uniform(lo,hi):.2f}%\n"
-                    f"模擬波動：{rng.choice(('低','中','高'))}\n"
-                    f"模擬轉數：{rng.randint(10,100)}\n"
-                    "隨機示意符號："+ " ".join(f"{rng.randint(1,5)}{x}" for x in symbols)+"\n"
-                    f"免遊情境虛擬點數：{rng.choice((100,200,500,1000))}\n"
-                    "純隨機生成；符號非官方規格，不代表真實訊號或購買建議。")
+            report=(f"🎰 爆分王｜{name}\n"
+                    f"🏛 {provider}・隨機模擬報告\n━━━━━━━━━━━━\n"
+                    f"🏠 模擬房號：DEMO-{rng.randint(1000,9999)}\n"
+                    f"📊 模擬 RTP：{rng.uniform(lo,hi):.2f}%\n"
+                    f"📈 模擬波動：{rng.choice(('低','中','高'))}\n"
+                    f"🔄 模擬轉數：{rng.randint(10,100)} 轉\n"
+                    "\n🧩 示意符號組合\n━━━━━━━━━━━━\n"
+                    +"　".join(f"{SYMBOL_ICONS.get(z,'🔹')} {rng.randint(1,5)}{z}" for z in symbols)+"\n"
+                    f"\n🎁 免遊情境：{rng.choice((100,200,500,1000)):,} 虛擬點數\n"
+                    "━━━━━━━━━━━━\n📌 虛構數據・非官方符號規格")
             with self.db:
                 self.db.execute("INSERT INTO game_demos(uid,report) VALUES(?,?)",(uid,report))
                 self.db.execute("DELETE FROM game_demos WHERE uid=? AND rowid NOT IN (SELECT rowid FROM game_demos WHERE uid=? ORDER BY rowid DESC LIMIT 50)",(uid,uid))
-            return report,{"inline_keyboard":[[{"text":"重新模擬","callback_data":f"demo:{i}"},{"text":"選擇其他遊戲","callback_data":"demo_menu"}]]}
+            return report,{"inline_keyboard":[[{"text":"🔄 重新模擬","callback_data":f"demo:{i}"},{"text":"🎮 其他遊戲","callback_data":f"hall:{provider}"}],[{"text":"🏠 返回遊戲館","callback_data":"demo_menu"},{"text":"📚 模擬紀錄","callback_data":"demo_history"}]]}
         if text=="demo_menu": return game_menu()
 
         if text in ('📷 截圖分析','/scan'):
@@ -120,7 +130,7 @@ class Lab:
             return scan.history(self.db,uid,text.partition(' ')[2].strip()),MENU
         command=text.split("@",1)[0] if text.startswith("/") else text
         if command in ("/start","/help","ℹ️ 使用說明"):
-            return f"{TITLE}\n━━━━━━━━━━━━\nV3.0｜遊戲模擬 /demo\n直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
+            return f"{TITLE}\n━━━━━━━━━━━━\nV3.1｜遊戲模擬 /demo\n直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
         if command in ("🎮 樣本資料庫","⚙️ 選擇波動樣本","/games"):
             rows=[[{"text":f"{name}｜理論 {theory(name)[0]:.0%}","callback_data":f"profile:{i}"}] for i,name in enumerate(PROFILES)]
             return "🎮 教學樣本資料庫\n三種虛構模型，非市售遊戲。\n選擇模型以比較波動程度。", {"inline_keyboard":rows}

@@ -67,6 +67,7 @@ class Lab:
         self.db.execute("CREATE TABLE IF NOT EXISTS game_demos(uid INTEGER, report TEXT)")
         self.db.commit()
         self.rng = rng or random.SystemRandom()
+        self.capital_pending = {}
     def profile(self, uid):
         row = self.db.execute("SELECT profile FROM users WHERE id=?", (uid,)).fetchone()
         return row[0] if row else "平穩樣本"
@@ -99,10 +100,36 @@ class Lab:
             idx=text[5:]
             if idx not in tuple(str(i) for i in range(len(GAME_DEMOS))): return game_menu()
             i=int(idx)
+            self.capital_pending.pop(uid,None)
+            rows=[[{"text":f"💰 {n:,} 點","callback_data":f"capital:{i}:{n}"} for n in pair] for pair in ((1000,3000),(5000,10000),(20000,))]
+            rows[-1].append({"text":"✏️ 自訂本金","callback_data":f"custom:{i}"})
+            rows.append([{"text":"↩️ 返回遊戲","callback_data":f"hall:{GAME_DEMOS[i][0]}"}])
+            return f"🎰 {GAME_DEMOS[i][1]}\n━━━━━━━━━━━━\n💰 請選擇模擬本金（虛擬點數）",{"inline_keyboard":rows}
+        if text.startswith("custom:") and text[7:] in tuple(str(i) for i in range(len(GAME_DEMOS))):
+            self.capital_pending[uid]=int(text[7:])
+            return "✏️ 請輸入 1 至 1,000,000 虛擬點數（整數），或輸入 /cancel 取消。",MENU
+        if uid in self.capital_pending:
+            if text=="/cancel":
+                self.capital_pending.pop(uid,None)
+                return game_menu()
+            if re.fullmatch(r"[0-9]{1,7}",text.replace(",","")):
+                n=int(text.replace(",",""))
+                if not 1<=n<=1000000: return "請輸入 1 至 1,000,000 點。",MENU
+                text=f"capital:{self.capital_pending.pop(uid)}:{n}"
+            elif not text.startswith("capital:"):
+                return "請輸入整數虛擬點數，或 /cancel 取消。",MENU
+        if text.startswith("capital:"):
+            parts=text.split(":")
+            if len(parts)!=3 or parts[1] not in tuple(str(i) for i in range(len(GAME_DEMOS))) or not re.fullmatch(r"[0-9]{1,7}",parts[2]): return game_menu()
+            i,capital=int(parts[1]),int(parts[2])
+            if not 1<=capital<=1000000: return game_menu()
+            self.capital_pending.pop(uid,None)
             provider,name,symbols,lo,hi=GAME_DEMOS[i]
             rng=self.rng
+            spent=rng.randint(0,capital)
             report=(f"🎰 爆分王｜{name}\n"
                     f"🏛 {provider}・隨機模擬報告\n━━━━━━━━━━━━\n"
+                    f"💰 初始虛擬本金：{capital:,} 點\n"
                     f"🏠 模擬房號：DEMO-{rng.randint(1000,9999)}\n"
                     f"📊 模擬 RTP：{rng.uniform(lo,hi):.2f}%\n"
                     f"📈 模擬波動：{rng.choice(('低','中','高'))}\n"
@@ -110,6 +137,7 @@ class Lab:
                     "\n🧩 示意符號組合\n━━━━━━━━━━━━\n"
                     +"　".join(f"{SYMBOL_ICONS.get(z,'🔹')} {rng.randint(1,5)}{z}" for z in symbols)+"\n"
                     f"\n🎁 免遊情境：{rng.choice((100,200,500,1000)):,} 虛擬點數\n"
+                    f"📉 隨機點數消耗：{spent:,} 點\n💳 模擬剩餘：{capital-spent:,} 點\n"
                     "━━━━━━━━━━━━\n📌 虛構數據・非官方符號規格")
             with self.db:
                 self.db.execute("INSERT INTO game_demos(uid,report) VALUES(?,?)",(uid,report))
@@ -130,7 +158,7 @@ class Lab:
             return scan.history(self.db,uid,text.partition(' ')[2].strip()),MENU
         command=text.split("@",1)[0] if text.startswith("/") else text
         if command in ("/start","/help","ℹ️ 使用說明"):
-            return f"{TITLE}\n━━━━━━━━━━━━\nV3.1｜遊戲模擬 /demo\n直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
+            return f"{TITLE}\n━━━━━━━━━━━━\nV3.2｜遊戲模擬 /demo\n直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
         if command in ("🎮 樣本資料庫","⚙️ 選擇波動樣本","/games"):
             rows=[[{"text":f"{name}｜理論 {theory(name)[0]:.0%}","callback_data":f"profile:{i}"}] for i,name in enumerate(PROFILES)]
             return "🎮 教學樣本資料庫\n三種虛構模型，非市售遊戲。\n選擇模型以比較波動程度。", {"inline_keyboard":rows}

@@ -29,6 +29,22 @@ MENU = {"keyboard": [[{"text": "🎮 樣本資料庫"}, {"text": "📊 RTP 解�
 
 MENU["keyboard"].insert(0, [{"text":"📷 截圖分析"}, {"text":"📚 辨識紀錄"}])
 
+# Fictional demo parameters, not verified game mechanics.
+GAME_DEMOS = [
+    ("ATG", "戰神賽特", ("斧","盾","酒","金"), 90, 102),
+    ("ATG", "戰神賽特2", ("斧","盾","酒","金"), 91, 103),
+    ("ATG", "虎小妹", ("虎","花","星","金"), 89, 101),
+    ("ATG", "赤三國", ("旗","劍","鼓","印"), 90, 104),
+    ("RSG", "雷神", ("雷","雲","星","錘"), 92, 102),
+    ("RSG", "雷神2", ("雷","雲","星","錘"), 91, 104),
+    ("RSG", "呂布", ("旗","戟","馬","印"), 89, 103),
+]
+MENU["keyboard"].insert(0,[{"text":"🎰 遊戲模擬"},{"text":"📋 模擬歷史"}])
+
+def game_menu():
+    rows = [[{"text":name,"callback_data":f"demo:{i}"} for i,(p,name,*_) in enumerate(GAME_DEMOS) if p==provider] for provider in ("ATG","RSG")]
+    return "🎰 七款遊戲主題｜虛構模擬\n第一列 ATG｜第二列 RSG\n不連接真實機台，非下注建議。", {"inline_keyboard":rows}
+
 def theory(name):
     outcomes, weights = PROFILES[name]
     mean = sum(x*w for x,w in zip(outcomes,weights))/100
@@ -41,6 +57,7 @@ class Lab:
         self.db.execute("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, profile TEXT)")
         self.db.execute("CREATE TABLE IF NOT EXISTS trials(id INTEGER, profile TEXT, n INTEGER, returned INTEGER, zeros INTEGER)")
         self.db.execute("CREATE TABLE IF NOT EXISTS delivered(id INTEGER PRIMARY KEY)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS game_demos(uid INTEGER, report TEXT)")
         self.db.commit()
         self.rng = rng or random.SystemRandom()
     def profile(self, uid):
@@ -65,6 +82,31 @@ class Lab:
             f"{p}\n累計 {n:,} 局｜樣本 RTP {r/n:.2%}\n零返還 {z/n:.2%}" for p,n,r,z in rows) if rows else "尚無模擬紀錄。") + "\n\n" + NOTICE
     def dispatch(self,uid,text):
         text=text.strip()
+        if text in ("🎰 遊戲模擬","/demo"):
+            return game_menu()
+        if text in ("📋 模擬歷史","/demohistory"):
+            rows=self.db.execute("SELECT report FROM game_demos WHERE uid=? ORDER BY rowid DESC LIMIT 5",(uid,)).fetchall()
+            return ("📋 最近五筆虛構模擬\n"+("\n\n".join(r[0] for r in rows) if rows else "尚無紀錄。")),MENU
+        if text.startswith("demo:"):
+            idx=text[5:]
+            if idx not in tuple(str(i) for i in range(len(GAME_DEMOS))): return game_menu()
+            i=int(idx)
+            provider,name,symbols,lo,hi=GAME_DEMOS[i]
+            rng=self.rng
+            report=(f"🎰 {provider}｜{name}｜虛構模擬\n"
+                    f"虛構房號：DEMO-{rng.randint(1000,9999)}\n"
+                    f"模擬 RTP：{rng.uniform(lo,hi):.2f}%\n"
+                    f"模擬波動：{rng.choice(('低','中','高'))}\n"
+                    f"模擬轉數：{rng.randint(10,100)}\n"
+                    "隨機示意符號："+ " ".join(f"{rng.randint(1,5)}{x}" for x in symbols)+"\n"
+                    f"免遊情境虛擬點數：{rng.choice((100,200,500,1000))}\n"
+                    "純隨機生成；符號非官方規格，不代表真實訊號或購買建議。")
+            with self.db:
+                self.db.execute("INSERT INTO game_demos(uid,report) VALUES(?,?)",(uid,report))
+                self.db.execute("DELETE FROM game_demos WHERE uid=? AND rowid NOT IN (SELECT rowid FROM game_demos WHERE uid=? ORDER BY rowid DESC LIMIT 50)",(uid,uid))
+            return report,{"inline_keyboard":[[{"text":"重新模擬","callback_data":f"demo:{i}"},{"text":"選擇其他遊戲","callback_data":"demo_menu"}]]}
+        if text=="demo_menu": return game_menu()
+
         if text in ('📷 截圖分析','/scan'):
             return '直接傳完整橫向選房圖，圖片說明填遊戲名稱。電腦配對請傳 /pair。清除辨識紀錄請傳 /forget。',MENU
         if text.startswith("/trend "): return scan.trend(self.db,uid,text[7:].strip()),MENU
@@ -78,7 +120,7 @@ class Lab:
             return scan.history(self.db,uid,text.partition(' ')[2].strip()),MENU
         command=text.split("@",1)[0] if text.startswith("/") else text
         if command in ("/start","/help","ℹ️ 使用說明"):
-            return f"{TITLE}\n━━━━━━━━━━━━\nV2.1｜直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
+            return f"{TITLE}\n━━━━━━━━━━━━\nV3.0｜遊戲模擬 /demo\n直接傳 ATG 選房截圖即可分析。\n查紀錄 /history　電腦配對 /pair\n\n模擬區目前樣本：{self.profile(uid)}\n\n{NOTICE}\n免費測試環境重啟後紀錄可能清空。", MENU
         if command in ("🎮 樣本資料庫","⚙️ 選擇波動樣本","/games"):
             rows=[[{"text":f"{name}｜理論 {theory(name)[0]:.0%}","callback_data":f"profile:{i}"}] for i,name in enumerate(PROFILES)]
             return "🎮 教學樣本資料庫\n三種虛構模型，非市售遊戲。\n選擇模型以比較波動程度。", {"inline_keyboard":rows}
@@ -97,7 +139,7 @@ class Lab:
         if command=="🗑 清除紀錄":
             return "確定清除你自己的所有模擬紀錄？",{"inline_keyboard":[[{"text":"確認清除","callback_data":"reset:yes"},{"text":"取消","callback_data":"reset:no"}]]}
         if command=="reset:yes":
-            self.db.execute("DELETE FROM trials WHERE id=?",(uid,)); self.db.commit()
+            self.db.execute("DELETE FROM trials WHERE id=?",(uid,)); self.db.execute("DELETE FROM game_demos WHERE uid=?",(uid,)); self.db.commit()
             return "已清除你的模擬紀錄。",MENU
         if command=="reset:no": return "已取消。",MENU
         return "請使用下方選單。",MENU
